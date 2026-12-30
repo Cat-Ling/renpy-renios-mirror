@@ -10,7 +10,7 @@ on:
         description: 'Comma-separated renpy/renpy release tags to mirror'
         required: false
         type: string
-        default: '8.6.1.26111705,8.5.3.26051504,8.4.1.25072401,8.3.7.25031702,7.8.7.25031702'
+        default: '8.6.2.26112614,8.5.3.26051504,8.5.2.26010301,8.5.0.25111603,8.4.1.25072401,8.3.7.25031702,8.3.4.24120703,8.2.3.24061702,8.1.3.23091805,8.0.3.22090809,7.8.7.25031702,7.8.4.24120703,7.7.3.24061702,7.6.3.23091805,7.5.3.22090809,7.4.11'
       force_remirror:
         description: 'Overwrite existing mirrored releases for matching tags'
         required: false
@@ -30,7 +30,7 @@ jobs:
       - name: Mirror releases
         run: |
           set -euo pipefail
-          RAW_TAGS="${{ github.event.inputs.tags || '8.6.1.26111705,8.5.3.26051504,8.4.1.25072401,8.3.7.25031702,7.8.7.25031702' }}"
+          RAW_TAGS="${{ github.event.inputs.tags || '8.6.2.26112614,8.5.3.26051504,8.5.2.26010301,8.5.0.25111603,8.4.1.25072401,8.3.7.25031702,8.3.4.24120703,8.2.3.24061702,8.1.3.23091805,8.0.3.22090809,7.8.7.25031702,7.8.4.24120703,7.7.3.24061702,7.6.3.23091805,7.5.3.22090809,7.4.11' }}"
           FORCE="${{ github.event.inputs.force_remirror || 'false' }}"
 
           # On scheduled runs, also include the latest non-prerelease tag from renpy/renpy.
@@ -40,6 +40,17 @@ jobs:
               RAW_TAGS="${RAW_TAGS},${LATEST}"
             fi
           fi
+
+          fetch_asset() {
+            local tag="$1"
+            local ver="$2"
+            local name="$3"
+            local out="$4"
+            if curl -fsSL --retry 2 "https://github.com/renpy/renpy/releases/download/${tag}/${name}" -o "$out"; then
+              return 0
+            fi
+            curl -fsSL --retry 3 "https://www.renpy.org/dl/${ver}/${name}" -o "$out"
+          }
 
           IFS=',' read -ra TAG_LIST <<< "$RAW_TAGS"
           for raw in "${TAG_LIST[@]}"; do
@@ -56,8 +67,8 @@ jobs:
 
             WORK="$(mktemp -d)"
             BASE_URL="https://github.com/renpy/renpy/releases/download/${TAG}"
-            curl -fsSL --retry 3 "${BASE_URL}/renpy-${VER}-renios.zip" -o "$WORK/renpy-${VER}-renios.zip"
-            curl -fsSL --retry 3 "${BASE_URL}/renpy-${VER}-sdk.zip" -o "$WORK/renpy-${VER}-sdk.zip"
+            fetch_asset "$TAG" "$VER" "renpy-${VER}-renios.zip" "$WORK/renpy-${VER}-renios.zip"
+            fetch_asset "$TAG" "$VER" "renpy-${VER}-sdk.zip" "$WORK/renpy-${VER}-sdk.zip"
             curl -fsSL "${BASE_URL}/checksums.txt" -o "$WORK/checksums.txt" 2>/dev/null || rm -f "$WORK/checksums.txt"
 
             (cd "$WORK" && sha256sum renpy-* > SHA256SUMS)
@@ -66,7 +77,7 @@ jobs:
             gh release create "$TAG" \
               --repo "$GITHUB_REPOSITORY" \
               --title "Ren'Py $VER ($TAG)" \
-              --notes "Mirrored upstream archives from https://github.com/renpy/renpy/releases/tag/${TAG}." \
+              --notes "Mirrored upstream archives from renpy/renpy (tag ${TAG}) or renpy.org/dl/${VER}." \
               "$WORK"/*
 
             rm -rf "$WORK"
